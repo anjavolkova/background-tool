@@ -1,0 +1,30 @@
+# Backdrop
+
+A browser tool for gradient backgrounds, still or looping. Everything is drawn by one WebGL2 shader, so every slider updates the preview live.
+
+**Patterns:** Bars, Stripes, Rings, Burst, Mesh, Halo, plus 12 built-in looks and your own saved ones.
+**Controls:** count, fill, shape, scale, angle, centre, randomness, softness, colour direction and offset, speed, loop length, warp, glow, grain, vignette, brightness, contrast, saturation. Up to 8 palette colours, blended in OKLab. Undo/redo, shuffle, reseed.
+**Export:** PNG and JPG at any size up to 8192 px, at 0.5×, 1× or 2×. MP4 (H.264, encoded frame by frame with WebCodecs, so it loops seamlessly) or WebM (recorded in real time). Settings copy and paste as JSON.
+
+## Run
+
+Open `index.html` in a browser. No build step is needed for the web app.
+
+## Figma plugin
+
+`figma-plugin/` holds the same editor as a Figma plugin. Its exports land in Figma instead of downloading: an image fill, or a video fill (Figma only allows video on paid plans), on the selected layers. With nothing selected it creates a new frame at the export size. "Match selection size" sets the canvas to the selected layer.
+
+Install: Figma desktop app → Plugins → Development → Import plugin from manifest → `figma-plugin/manifest.json`.
+
+After changing anything in `index.html` or `src/`, rebuild the plugin UI and zip:
+
+```bash
+node scripts/build.mjs
+```
+
+## Files
+
+- `src/gradient.js`: the renderer (shader, parameters, defaults). Used by both the web app and the plugin.
+- `src/presets.js`: built-in looks.
+- `src/app.js`: UI, history, export, Figma bridge.
+- `vendor/mp4-muxer.js`: [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) 5.2.2, MIT.
