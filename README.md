@@ -17,6 +17,10 @@ Open `index.html` in a browser. No build step is needed for the web app.
 
 The plugin also lists the file's colour variables (resolved in each collection's default mode), solid colour styles, colours in the current selection, and variable collections from enabled libraries (loaded on request; loading imports those variables into the file). Click a swatch to add it to the palette, replace a palette slot or set the background, or use a whole group as the palette.
 
+The plugin remembers your last design, saved looks and size between runs (Figma clientStorage, per user). Every placed layer stores its settings, so selecting it later shows "Edit this layer's design".
+
+Video: Figma's plugin window has no WebCodecs, so the plugin records the loop live as WebM (VP8, which Figma accepts) instead of MP4.
+
 Install: Figma desktop app → Plugins → Development → Import plugin from manifest → `figma-plugin/manifest.json`.
 
 After changing anything in `index.html` or `src/`, rebuild the plugin UI and zip:

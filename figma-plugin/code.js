@@ -11,17 +11,31 @@ function fillableSelection() {
 function postSelection() {
   const sel = fillableSelection();
   const first = sel[0];
+  let design = null;
+  try { const raw = first && first.getPluginData('backdrop'); if (raw) design = JSON.parse(raw); } catch (e) { design = null; }
   figma.ui.postMessage({
     type: 'selection',
     count: sel.length,
     width: first ? first.width : 0,
     height: first ? first.height : 0,
+    name: first ? first.name : '',
+    design,
   });
+}
+
+// Remember the last design, saved looks and size between runs (per user, on this computer)
+async function sendStorage() {
+  let data = {};
+  try { data = (await figma.clientStorage.getAsync('backdrop')) || {}; } catch (e) { data = {}; }
+  figma.ui.postMessage({ type: 'storage', data });
+  postSelection();
 }
 figma.on('selectionchange', postSelection);
 postSelection();
 
 figma.ui.onmessage = async (msg) => {
+  if (msg.type === 'ready') { sendStorage(); sendSwatches(); return; }
+  if (msg.type === 'storage-set') { try { await figma.clientStorage.setAsync('backdrop', msg.data || {}); } catch (e) { /* storage full or unavailable */ } return; }
   if (msg.type === 'refresh-swatches') { sendSwatches(); return; }
   if (msg.type === 'load-library') { loadLibrary(msg.key); return; }
   try {
@@ -47,7 +61,12 @@ figma.ui.onmessage = async (msg) => {
       figma.viewport.scrollAndZoomIntoView([frame]);
       targets = [frame];
     }
-    for (const node of targets) node.fills = [paint];
+    for (const node of targets) {
+      node.fills = [paint];
+      // keep the settings on the layer so the design can be reopened and edited later
+      if (msg.settings) { try { node.setPluginData('backdrop', JSON.stringify(msg.settings)); } catch (e) { /* ignore */ } }
+    }
+    postSelection();
     figma.ui.postMessage({ type: 'done', message: (msg.type === 'video' ? 'Video' : 'Image') + ' placed on ' + targets.length + ' layer' + (targets.length > 1 ? 's' : '') });
   } catch (e) {
     const text = String(e && e.message || e);
