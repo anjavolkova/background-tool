@@ -2,7 +2,7 @@
 
 A browser tool for gradient backgrounds, still or looping. Everything is drawn by one WebGL2 shader, so every slider updates the preview live.
 
-**Patterns:** Bars (with height patterns: random, rising, falling, peak, valley, wave), Stripes, Rings, Burst, Mesh, Halo, Beam, Flow, Curtains, Fluted glass, plus 18 built-in looks and your own saved ones.
+**Patterns:** Bars (height patterns: random, rising, falling, peak, valley, wave; one row or split into two rows with a movable, blurrable seam), Stripes, Rings, Burst, Mesh, Halo, Beam, Flow, Curtains, Fluted glass, plus 18 built-in looks and your own saved ones.
 **Controls:** count, fill, shape, scale, angle, centre, randomness, softness, colour direction and offset, speed, loop length, warp, glow, grain (amount, size, colour), vignette, brightness, contrast, saturation. Up to 8 palette colours, blended in OKLab. Undo/redo, shuffle, reseed.
 **Sizes:** aspect presets, full phone screens (iPhone 17 / 17 Pro, 17 Pro Max, Air, 16 / 15, a 1080×2400 Android, and "This phone" when opened on one), custom W×H, rotate.
 **Export:** PNG and JPG at any size up to 8192 px, at 0.5×, 1× or 2×. MP4 (H.264, encoded frame by frame with WebCodecs, so it loops seamlessly) or WebM (recorded in real time). Settings copy and paste as JSON.
