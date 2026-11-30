@@ -106,6 +106,14 @@ textarea{width:100%;height:64px;resize:vertical;font:12px/1.4 ui-monospace,SFMon
 .dl{display:inline-flex;align-items:center;height:34px;padding:0 12px;border-radius:8px;background:var(--ink);color:var(--accent-ink);font-weight:600;text-decoration:none;margin-top:4px}
 code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
 .figma-only{display:none}
+.swg{margin-top:12px}
+.swg-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.swg-head b{font:600 12px/1.2 var(--sans);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.swg-head small{color:var(--muted);font-size:11px;white-space:nowrap}
+.swg-head button{height:26px;font-size:12px;padding:0 8px}
+.sw-list{display:flex;flex-wrap:wrap;gap:5px}
+.sw{width:26px;height:26px;padding:0;border-radius:6px;border:1px solid #ffffff22}
+.sw:hover{transform:scale(1.12);border-color:var(--ink)}
 .in-figma .figma-only{display:block}
 .in-figma .web-only{display:none}
 @media (max-width:900px){
@@ -183,6 +191,18 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
         <span class="sp" style="flex:1"></span>
         <button id="reseed" type="button" title="New random layout, same settings">Reseed</button>
       </div>
+      <div id="fig-swatches" class="figma-only">
+        <h2 style="margin-top:16px">From this Figma file</h2>
+        <div class="dims">
+          <label for="sw-target">Clicking a swatch</label>
+          <select id="sw-target" style="flex:1"></select>
+        </div>
+        <div class="dims">
+          <input id="sw-filter" type="text" placeholder="Filter by name" aria-label="Filter swatches" style="flex:1">
+          <button id="sw-refresh" type="button">Refresh</button>
+        </div>
+        <div id="sw-groups"><p class="hint">Reading variables and styles…</p></div>
+      </div>
       <p id="bg-note" class="hint" hidden>This pattern fills the whole frame, so the background color is not used.</p>
     </section>
 
@@ -191,9 +211,13 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
     <section class="export">
       <h2>Size</h2>
       <div id="sizes" class="sizes"></div>
+      <div class="dims"><label for="phone">Phone screen</label>
+        <select id="phone" style="flex:1"><option value="">Full-screen size…</option></select>
+      </div>
       <div class="dims">
         <label for="w">W</label><input id="w" type="number" min="16" max="8192">
         <label for="h">H</label><input id="h" type="number" min="16" max="8192">
+        <button id="rotate" type="button" title="Swap width and height">Rotate</button>
         <select id="scale" aria-label="Export scale"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
       </div>
       <button id="match-sel" type="button" hidden disabled style="margin-top:8px">Match selection size</button>
@@ -2207,7 +2231,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     { key: 'cy',        label: 'Center Y',         min: -1,   max: 1,   step: 0.01,  group: 'Shape' },
     { key: 'colorMix',  label: 'Color direction',  min: 0,    max: 1,   step: 0.01,  group: 'Color' },
     { key: 'colorShift',label: 'Color offset',     min: -1,   max: 1,   step: 0.01,  group: 'Color' },
-    { key: 'grain',     label: 'Amount',           min: 0,    max: 0.4, step: 0.005, group: 'Grain' },
+    { key: 'grain',     label: 'Amount',           min: 0,    max: 0.5, step: 0.005, group: 'Grain' },
     { key: 'grainSize', label: 'Size (px)',        min: 1,    max: 6,   step: 0.5,   group: 'Grain' },
     { key: 'grainColor',label: 'Color noise',      min: 0,    max: 1,   step: 0.01,  group: 'Grain' },
     { key: 'cycles',    label: 'Speed (cycles per loop)', min: 0, max: 6, step: 1,   group: 'Motion' },
@@ -2239,7 +2263,25 @@ uniform vec3 uCols[8]; uniform int uNCols; uniform vec3 uBg;
 uniform float uCount, uThick, uShape, uScale, uAngle, uVar, uSoft, uMix, uShift;
 uniform float uCycles, uWarp, uWarpScale, uGlow, uGrain, uVig, uBright, uContrast, uSat, uSeed;
 uniform vec2 uCenter;
-uniform float uAux, uRib, uGrainSize, uGrainColor; uniform int uVariant;
+uniform float uAux, uRib, uGrainSize, uGrainColor, uPxScale; uniform int uVariant;
+
+// ---- grain: PCG integer hash -> Box-Muller Gaussian, smooth-interpolated for larger sizes
+uint pcg(uint v){ uint s = v*747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s)*277803737u; return (w >> 22u) ^ w; }
+float u01(uvec3 p){ return (float(pcg(p.x + pcg(p.y + pcg(p.z)))) + .5)/4294967296.; }
+float gauss(ivec2 c, uint frame, uint ch){
+  uvec3 k = uvec3(uint(c.x + 65536), uint(c.y + 65536), frame*7u + ch*1013u);
+  float a = u01(k), b = u01(k + uvec3(0u, 0u, 50021u));
+  return sqrt(-2.*log(a))*cos(6.28318530718*b);
+}
+float grainAt(vec2 frag, float cell, uint frame, uint ch){
+  if (cell <= 1.) return gauss(ivec2(floor(frag)), frame, ch);
+  vec2 g = frag/cell - .5; vec2 i = floor(g), f = g - i;
+  f = f*f*(3. - 2.*f);
+  ivec2 c = ivec2(i);
+  float v = mix(mix(gauss(c, frame, ch), gauss(c + ivec2(1,0), frame, ch), f.x),
+                mix(gauss(c + ivec2(0,1), frame, ch), gauss(c + ivec2(1,1), frame, ch), f.x), f.y);
+  return v*1.6;   // bilinear blending lowers the spread; bring it back to roughly unit sigma
+}
 const float TAU = 6.28318530718;
 
 float h11(float n){ return fract(sin(n*127.1 + uSeed*311.7)*43758.5453); }
@@ -2503,11 +2545,17 @@ void main(){
   vec2 vp = (frag/uRes - .5);
   sr *= 1. - uVig*smoothstep(.2, .85, length(vp)*1.25);
   // grain: changes every frame of the loop, deterministic per frame
-  float gseed = floor(uPhase*1000.);
-  vec2 gp = floor(frag/max(uGrainSize, 1.)) + gseed*1.37;
-  float gm = h21(gp) - .5;
-  vec3 gc = vec3(h21(gp + 11.3), h21(gp + 27.1), h21(gp + 53.7)) - .5;
-  sr += mix(vec3(gm), gc, uGrainColor)*uGrain;
+  if (uGrain > 0.) {
+    uint frame = uint(floor(uPhase*4096.));
+    float cell = max(uGrainSize, 1.)*uPxScale;           // grain size in output pixels, kept in preview
+    float amp = uGrain*.3*min(cell, 1.);                  // sub-pixel grain averages out in a downscaled preview
+    float gm = grainAt(frag, cell, frame, 0u);
+    vec3 gc = vec3(gm, grainAt(frag, cell, frame, 1u), grainAt(frag, cell, frame, 2u));
+    vec3 n = mix(vec3(gm), gc, uGrainColor);
+    float lum2 = dot(sr, vec3(.2126,.7152,.0722));
+    float film = .55 + .45*(1. - pow(abs(lum2*2. - 1.), 2.));  // a little less in deep shadows and highlights
+    sr += n*amp*film;
+  }
   outColor = vec4(clamp(sr, 0., 1.), 1.);
 }`;
 
@@ -2551,7 +2599,7 @@ void main(){
     }
 
     /** Draw one frame. phase is 0..1 through the loop. */
-    render(state, width, height, phase) {
+    render(state, width, height, phase, pxScale) {
       const { gl, canvas, u } = this;
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
       gl.viewport(0, 0, width, height);
@@ -2572,6 +2620,7 @@ void main(){
       f('uShift', s.colorShift); f('uCycles', s.cycles); f('uWarp', s.warp); f('uWarpScale', s.warpScale);
       f('uGlow', s.glow); f('uGrain', s.grain); f('uVig', s.vignette); f('uBright', s.bright);
       f('uContrast', s.contrast); f('uSat', s.sat); f('uSeed', s.seed);
+      f('uPxScale', pxScale > 0 ? pxScale : 1);
       f('uAux', s.aux); f('uRib', s.rib); f('uGrainSize', s.grainSize); f('uGrainColor', s.grainColor);
       if (u.uVariant) gl.uniform1i(u.uVariant, s.variant | 0);
       gl.uniform2f(u.uCenter, s.cx, s.cy);
@@ -2639,7 +2688,7 @@ void main(){
   const el = (tag, attrs = {}, kids = []) => {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
-      if (k === 'text') n.textContent = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+      if (v == null) continue; if (k === 'text') n.textContent = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
     }
     [].concat(kids).forEach(c => c && n.append(c));
     return n;
@@ -2683,7 +2732,7 @@ void main(){
   const ro = new ResizeObserver(() => { pv = previewSize(); draw(); });
   ro.observe($('#stage-box'));
 
-  function draw() { renderer.render(state, pv.w, pv.h, phase); }
+  function draw() { renderer.render(state, pv.w, pv.h, phase, pv.w / outSize().w); }
   function tick(t) {
     const dt = (t - lastT) / 1000; lastT = t;
     if (playing && state.cycles > 0) { phase = (phase + dt / state.loop) % 1; draw(); updateScrub(); }
@@ -2724,7 +2773,7 @@ void main(){
   try { thumbR = new GradientRenderer(thumbCanvas); } catch (e) { /* thumbnails optional */ }
   function thumb(s) {
     if (!thumbR) return '';
-    thumbR.render(Object.assign(clone(DEFAULTS), s), 160, 160, 0.15);
+    thumbR.render(Object.assign(clone(DEFAULTS), s), 160, 160, 0.15, 160 / 1080);
     return thumbCanvas.toDataURL('image/jpeg', 0.85);
   }
   function applyPreset(p) {
@@ -2815,6 +2864,12 @@ void main(){
       box.append(wrap);
     });
     $('#add-color').disabled = state.colors.length >= 8;
+    const tgt = $('#sw-target'), prev = tgt.value;
+    tgt.textContent = '';
+    tgt.append(el('option', { value: 'add', text: 'Adds it to the palette' }));
+    state.colors.forEach((c, i) => tgt.append(el('option', { value: 'c' + i, text: 'Replaces color ' + (i + 1) })));
+    tgt.append(el('option', { value: 'bg', text: 'Sets the background' }));
+    tgt.value = [...tgt.options].some(o => o.value === prev) ? prev : 'add';
     $('#bg').value = state.bg;
     $('#grad-bar').style.background = 'linear-gradient(90deg,' + state.colors.join(',') + ')';
   }
@@ -2891,11 +2946,28 @@ void main(){
   ];
   const sizeBox = $('#sizes');
   SIZES.forEach(([n, w, h]) => sizeBox.append(el('button', { type: 'button', 'data-w': w, 'data-h': h, text: n, onclick: () => setSize(w, h) })));
+  // Full phone screens (portrait, physical pixels). Apple figures from apple.com tech specs.
+  const PHONES = [
+    ['iPhone 17 / 17 Pro', 1206, 2622], ['iPhone 17 Pro Max', 1320, 2868], ['iPhone Air', 1260, 2736],
+    ['iPhone 16 / 15', 1179, 2556], ['Android (1080 × 2400)', 1080, 2400],
+  ];
+  const phoneSel = $('#phone');
+  const sw = Math.round(Math.min(screen.width, screen.height) * (window.devicePixelRatio || 1));
+  const sh = Math.round(Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1));
+  const phoneOpts = [];
+  const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  if (!IN_FIGMA && coarse && sw >= 300 && sh / sw > 1.6) phoneOpts.push(['This phone', sw, sh]);   // only when opened on a phone
+  phoneOpts.push(...PHONES);
+  phoneOpts.forEach(([n, w, h], i) => phoneSel.append(el('option', { value: i, text: n + ' · ' + w + '×' + h })));
+  phoneSel.addEventListener('change', () => { const o = phoneOpts[+phoneSel.value]; if (o) setSize(o[1], o[2]); });
+  $('#rotate').addEventListener('click', () => setSize(size.h, size.w));
   function setSize(w, h) {
     size = { w: Math.max(16, Math.min(8192, Math.round(w))), h: Math.max(16, Math.min(8192, Math.round(h))) };
     store.set('size', size);
     $('#w').value = size.w; $('#h').value = size.h;
     sizeBox.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.w === size.w && +b.dataset.h === size.h));
+    const pi = phoneOpts.findIndex(o => o[1] === size.w && o[2] === size.h);
+    phoneSel.value = pi >= 0 ? String(pi) : '';
     pv = previewSize(); draw();
   }
   $('#w').addEventListener('change', () => setSize(+$('#w').value || size.w, size.h));
@@ -3064,6 +3136,64 @@ void main(){
       } else if (m.type === 'done') toast(m.message);
       else if (m.type === 'error') toast(m.message);
     });
+    // ---- swatches from the Figma file ----
+    let swGroups = [];
+    const HEX = /^#[0-9a-f]{6}$/i;
+    function applySwatch(hex) {
+      if (!HEX.test(hex)) return;
+      const t = $('#sw-target').value;
+      if (t === 'bg') change(s => { s.bg = hex; });
+      else if (t && t[0] === 'c') change(s => { s.colors[+t.slice(1)] = hex; });
+      else if (state.colors.length < 8) change(s => { s.colors.push(hex); });
+      else { toast('The palette holds 8 colors. Pick “Replaces color …” instead.'); return; }
+      renderColors();
+    }
+    function renderSwatches() {
+      const box = $('#sw-groups'); box.textContent = '';
+      const q = ($('#sw-filter').value || '').trim().toLowerCase();
+      let shown = 0;
+      swGroups.forEach(g => {
+        const items = g.items ? g.items.filter(it => !q || it.name.toLowerCase().includes(q) || g.name.toLowerCase().includes(q)) : null;
+        if (items && !items.length) return;
+        const head = el('div', { class: 'swg-head' }, [el('b', { text: g.name, title: g.name }), el('small', { text: g.kind })]);
+        if (items) {
+          head.append(el('button', { type: 'button', text: 'Use as palette', title: 'Replace the palette with these colors (first 8)', onclick: () => {
+            const cols = items.map(i => i.hex).filter(h => HEX.test(h)).slice(0, 8);
+            if (cols.length < 2) { applySwatch(cols[0]); return; }
+            change(s => { s.colors = cols; }); renderColors();
+          } }));
+        } else {
+          head.append(el('button', { type: 'button', text: g.loading ? 'Loading…' : 'Load colors', disabled: g.loading ? '' : null, onclick: () => {
+            g.loading = true; renderSwatches();
+            parent.postMessage({ pluginMessage: { type: 'load-library', key: g.key } }, '*');
+          } }));
+        }
+        const list = el('div', { class: 'sw-list' });
+        (items || []).forEach(it => {
+          const b = el('button', { type: 'button', class: 'sw', title: it.name + ' · ' + it.hex, 'aria-label': it.name + ' ' + it.hex, onclick: () => applySwatch(it.hex) });
+          b.style.background = HEX.test(it.hex) ? it.hex : '#000';
+          list.append(b);
+        });
+        box.append(el('div', { class: 'swg' }, [head, list]));
+        shown++;
+      });
+      if (!shown) box.append(el('p', { class: 'hint', text: q ? 'No swatches match.' : 'No color variables, color styles or enabled libraries found. Select layers to pick up their colors.' }));
+    }
+    window.addEventListener('message', e => {
+      const m = e.data && e.data.pluginMessage; if (!m) return;
+      if (m.type === 'swatches') {
+        const loaded = new Map(swGroups.filter(g => g.kind === 'Library' && g.items).map(g => [g.id, g.items]));
+        swGroups = (m.groups || []).map(g => (loaded.has(g.id) ? Object.assign(g, { items: loaded.get(g.id) }) : g));
+        renderSwatches();
+      } else if (m.type === 'library') {
+        const g = swGroups.find(x => x.key === m.key);
+        if (g) { g.loading = false; g.items = m.items; if (m.error) toast('Library: ' + m.error); }
+        renderSwatches();
+      }
+    });
+    $('#sw-filter').addEventListener('input', renderSwatches);
+    $('#sw-refresh').addEventListener('click', () => parent.postMessage({ pluginMessage: { type: 'refresh-swatches' } }, '*'));
+
     $('#match-sel').addEventListener('click', () => { if (sel && sel.width) setSize(sel.width, sel.height); });
   }
 
